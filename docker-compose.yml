@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: unixe
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: unixe
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unixe -d unixe"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile.api
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://unixe:${POSTGRES_PASSWORD:-change-me}@db:5432/unixe
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Run migrations on start, then serve:
+    # (alembic runs inside the container; the API creates tables on startup
+    #  as a fallback via init_db, but migrations are the source of truth.)
+    command: >
+      sh -c "alembic -c backend/alembic.ini upgrade head &&
+             uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
+
+  bot:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile.bot
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://unixe:${POSTGRES_PASSWORD:-change-me}@db:5432/unixe
+    depends_on:
+      db:
+        condition: service_healthy
+    # Long polling (default). Set WEBHOOK_URL in .env to switch to webhook.
+
+  # Optional Redis for rate limiting (profile "redis"). The in-memory
+  # limiter is the default and works without this service.
+  # redis:
+  #   profiles: ["redis"]
+  #   image: redis:7-alpine
+  #   volumes:
+  #     - redisdata:/data
+
+volumes:
+  pgdata:
+  # redisdata:

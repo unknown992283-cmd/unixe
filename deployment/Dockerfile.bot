@@ -1,0 +1,24 @@
+# UNIXE Bot — aiogram Telegram bot (long polling by default)
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+COPY bot/requirements.txt ./requirements.txt
+RUN python -m venv /opt/venv && /opt/venv/bin/pip install --upgrade pip \
+    && /opt/venv/bin/pip install -r requirements.txt
+
+# The bot imports the backend models directly (single source of truth).
+COPY backend/ ./backend/
+COPY bot/ ./bot/
+
+RUN useradd -m -u 10001 unixe && chown -R unixe:unixe /app
+USER unixe
+
+ENV PATH="/opt/venv/bin:$PATH"
+ENV PYTHONPATH=/app
+
+CMD ["python", "-m", "bot.main"]
